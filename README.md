@@ -4,7 +4,7 @@
 
 # Guard the Vibe
 
-[![CI](https://github.com/filan20/guard-the-vibe/actions/workflows/ci.yml/badge.svg)](https://github.com/filan20/guard-the-vibe/actions/workflows/ci.yml)
+[![CI](https://github.com/filan20/Guard-The-Vibe/actions/workflows/ci.yml/badge.svg)](https://github.com/filan20/Guard-The-Vibe/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **A modular `SKILL.md` security suite and zero-dependency pre-scanner for vibe-coded applications.**
@@ -41,7 +41,7 @@ Vibe coding lets you ship working software in hours, but AI-generated code routi
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/filan20/guard-the-vibe.git
+git clone https://github.com/filan20/Guard-The-Vibe.git
 cd guard-the-vibe
 
 # Install globally for your agent (claude, cursor, antigravity, codex or project)
@@ -53,7 +53,7 @@ cd guard-the-vibe
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/filan20/guard-the-vibe.git
+git clone https://github.com/filan20/Guard-The-Vibe.git
 cd guard-the-vibe
 
 .\install.ps1 -Target claude
