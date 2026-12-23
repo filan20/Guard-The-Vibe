@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test tools
+        run: pip install pytest ruff
+
+      - name: Lint scanner and tests
+        run: ruff check scripts tests
+
+      - name: Run skill and scanner tests
+        run: pytest -v
+
+      - name: Run demo scan on vulnerable sample
+        run: python scripts/quick_scan.py examples/vulnerable-vibe-app
