@@ -1,38 +1,48 @@
 ---
 name: secrets-shield
-description: Detect and eliminate hardcoded API keys, exposed client-side environment variables, tracked .env files and secret leakage in vibe-coded projects.
+description: Detect and eliminate hardcoded API keys, database connection credentials, exposed client-side environment variables, tracked .env files and Git history secret leaks.
 ---
 
 # Secrets Shield
 
-Vibe-coded apps frequently leak private credentials into source code, browser bundles or public Git commits. Use this skill before committing or deploying any project.
+Vibe-coded apps frequently leak private credentials into source code, browser bundles, database URIs, or public Git commits.
+
+## When to Activate
+- Always active during `vibe-security-audit` and before any `git push` or deployment.
+- Any repository containing `.env*`, API integrations, BaaS configs, or database connection strings.
 
 ## Mandatory Checks
 
-### 1. Hardcoded Credentials in Source Code
-Search for literal secrets across all source, config and test files:
-- AI keys: `sk-`, `sk-proj-`, `sk-ant-`, `AIza`
-- Cloud & Git: `AKIA`, `ghp_`, `github_pat_`, `glpat-`
+### 1. Hardcoded Credentials & Database URIs
+Search source, config, and test files for literal secrets:
+- AI & Cloud: `sk-`, `sk-proj-`, `sk-ant-`, `AIza`, `AKIA`, `ghp_`, `github_pat_`, `glpat-`
 - Payments: `sk_live_`, `rk_live_`, `whsec_`, `SB-Mid-server-`, `Mid-server-`, `xnd_production_`
-- Databases & Auth: `postgres://user:pass@`, `mongodb+srv://`, `JWT_SECRET = "..."`, private PEM keys (`-----BEGIN ... PRIVATE KEY-----`)
+- Databases & PEM keys: `postgres://user:pass@`, `mongodb+srv://user:pass@`, `redis://:pass@`, `-----BEGIN ... PRIVATE KEY-----`
+- **Vulnerable:** `const db = new Pool({ connectionString: "postgres://admin:ProdPass123@db.host/app" });`
+- **Secure:** `const db = new Pool({ connectionString: requireEnv("DATABASE_URL") });`
 
-### 2. Frontend / Client-Bundle Secret Exposure (Critical Vibe-Coding Trap)
-Verify that **NO private secret** is prefixed with a client-exposed env prefix:
-- Next.js: `NEXT_PUBLIC_*`
-- Vite: `VITE_*`
-- Create React App: `REACT_APP_*`
-- Nuxt: `NUXT_PUBLIC_*`
-- Expo: `EXPO_PUBLIC_*`
+### 2. Frontend / Client-Bundle Secret Exposure
+Verify **NO private secret** is prefixed with a client-exposed env prefix (`NEXT_PUBLIC_*`, `VITE_*`, `REACT_APP_*`, `NUXT_PUBLIC_*`, `EXPO_PUBLIC_*`) or imported inside client components (`"use client"`):
+- **Vulnerable:** `process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`
+- **Secure:** Keep `SUPABASE_SERVICE_ROLE_KEY` server-only inside API routes or Server Actions; expose only the public anon key on the client.
 
-Flag immediately if keys like `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, `STRIPE_SECRET_KEY`, `DATABASE_URL` or `FIREBASE_PRIVATE_KEY` appear in client components (`"use client"`), browser JS or public env prefixes. Move those calls to server-side API routes or Server Actions.
+### 3. Git, Service Account & `.gitignore` Hygiene
+- Ensure `.env`, `.env.local`, `.env.production`, `*.pem`, `*.key`, and Firebase/GCP service-account JSON files are in `.gitignore`.
+- Run `git ls-files` to confirm no real `.env` file is tracked in Git.
+- Maintain a clean `.env.example` containing only safe placeholder values.
 
-### 3. Git & `.gitignore` Hygiene
-- Ensure `.env`, `.env.local`, `.env.production`, `*.pem`, `*.key` and service-account JSON files are listed in `.gitignore`.
-- Check `git ls-files` to verify no `.env` file is already tracked in Git.
-- Provide a clean `.env.example` containing only placeholder values (`OPENAI_API_KEY=your-key-here`).
+### 4. Rotation Protocol for Historical Leaks
+If a real secret was ever committed to Git:
+1. Tell the user clearly that deleting the line in a new commit is **not enough** because Git history retains it.
+2. Instruct them to **revoke and rotate the key immediately** in the provider dashboard before rewriting history if needed.
 
-### 4. Remediation & Rotation Protocol
-If a real secret was ever committed to Git (even if deleted in a later commit):
-1. Tell the user clearly that **deleting the line is NOT enough** because Git history retains it.
-2. Instruct them to **revoke and rotate the leaked key immediately** in the provider dashboard.
-3. Move secret loading to environment variables (`process.env.*` / `os.environ.get(...)`) with fail-fast startup validation.
+## Mapped Scanner Rules
+- `GTV-001` (`CRITICAL`): Hardcoded API keys and tokens (OpenAI, Anthropic, Stripe, AWS, GitHub, GitLab, Google, Midtrans, Xendit)
+- `GTV-002` (`CRITICAL`): Private PEM key material committed in source
+- `GTV-003` (`CRITICAL`): Private secret exposed via frontend public env prefix
+- `GTV-013` (`CRITICAL`): Hardcoded database connection URI containing credentials
+
+## Verification Checklist
+- [ ] `git ls-files` shows zero tracked `.env` or `.pem`/`.key` files
+- [ ] All private secrets load strictly from server-side environment variables with fail-fast startup checks
+- [ ] `quick_scan.py --skill secrets-shield .` returns 0 findings (or verified false positives only)

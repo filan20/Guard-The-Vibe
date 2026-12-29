@@ -20,14 +20,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify skills and scanner
+      - name: Verify skills, scanner and self-scan gate
         run: |
           pip install pytest ruff
-          ruff check scripts tests
+          ruff check scripts skills/vibe-security-audit/scripts tests
           pytest -v
+          python scripts/quick_scan.py examples/clean-vibe-app --fail-on low
+          python scripts/quick_scan.py . --exclude examples --exclude tests --fail-on low
+
+      - name: Package skills bundle
+        run: zip -r guard-the-vibe-skills.zip skills install.sh install.ps1
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          files: guard-the-vibe-skills.zip

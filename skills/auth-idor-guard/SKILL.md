@@ -1,34 +1,47 @@
 ---
 name: auth-idor-guard
-description: Audit authentication middleware, Broken Access Control, IDOR, mass assignment, Supabase RLS, Firebase Security Rules and JWT/session hardening.
+description: Audit authorization middleware, BOLA/IDOR ownership checks, BFLA role checks, mass assignment, multi-tenant scoping, Supabase RLS, Firebase Security Rules and JWT verification.
 ---
 
 # Auth & IDOR Guard
 
-The #1 logic flaw in AI-generated multi-user apps is **Broken Access Control**: routes that authenticate a user (or forget to!) but fail to verify whether that user owns the requested record.
+The #1 logic flaw in AI-generated multi-user apps is **Broken Access Control**: routes that authenticate a user (or forget to) but fail to verify object ownership, tenant isolation, or role permissions.
+
+## When to Activate
+- Always active during `vibe-security-audit`.
+- Any multi-user REST API, GraphQL resolver, tRPC procedure, Next.js Server Action (`"use server"`), Supabase SQL migration, or Firebase `firestore.rules` / `storage.rules`.
 
 ## Mandatory Checks
 
-### 1. Missing Authentication on Endpoints & Server Actions
-- Inspect every REST route, GraphQL resolver, tRPC procedure and Next.js Server Action (`"use server"`).
-- Verify that every non-public mutation (`POST`, `PUT`, `PATCH`, `DELETE`) and private `GET` explicitly verifies the authenticated session **on the server** (never trust a `userId` sent in the request body or query string!).
+### 1. Missing Auth & Function-Level Authorization (BFLA)
+- Every non-public mutation (`POST`, `PUT`, `PATCH`, `DELETE`) and private `GET` must verify the server-side session AND required role/permission (e.g. `admin`, `owner`).
+- Never trust `userId`, `orgId`, or `role` sent in the request body or query string.
 
-### 2. IDOR (Insecure Direct Object Reference)
-For every query using an ID from URL params or body (e.g. `/api/invoices/[id]`, `/orders/:id`):
-- **Vulnerable:** `db.orders.findUnique({ where: { id } })`
-- **Secure:** `db.orders.findFirst({ where: { id, userId: session.user.id } })`
-- Check both read (`GET`) AND write (`PATCH`, `DELETE`) paths.
+### 2. IDOR / BOLA & Multi-Tenant Isolation
+Scope every single-record lookup and mutation to the authenticated owner or tenant:
+- **Vulnerable:** `db.orders.findUnique({ where: { id: req.params.id } })`
+- **Secure:** `db.orders.findFirst({ where: { id: req.params.id, userId: session.user.id } })`
+- Verify read (`GET`), update (`PATCH`/`PUT`), and delete (`DELETE`) paths—especially in Next.js Server Actions and GraphQL resolvers.
 
-### 3. Mass Assignment & Privilege Escalation
-- Never pass raw `req.body` or `await req.json()` directly into ORM `.create()` or `.update()`.
-- Explicitly allowlist editable fields so attackers cannot inject `role: "admin"`, `is_staff: true`, `plan: "enterprise"` or `credits: 999999`.
+### 3. Mass Assignment Prevention
+Never spread raw `req.body` or `await req.json()` into ORM `.create()` or `.update()`:
+- **Vulnerable:** `await prisma.user.update({ where: { id }, data: await req.json() })`
+- **Secure:** Validate with an explicit schema (`zod`/`pydantic`) picking only editable fields (`name`, `bio`), blocking `role`, `isAdmin`, `plan`, or `credits`.
 
 ### 4. Supabase RLS & Firebase Security Rules
-- **Supabase:** Verify Row Level Security (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`) is enabled on EVERY table in the `public` schema, with explicit `SELECT`/`INSERT`/`UPDATE`/`DELETE` policies checking `auth.uid() = user_id`. Flag any `USING (true)` policy on private tables.
-- **Firebase:** Flag `allow read, write: if true;` or expired test-mode dates in `firestore.rules` / `storage.rules`. Require `request.auth != null && request.auth.uid == resource.data.userId`.
+- **Supabase:** Verify `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` on every `public` table, with explicit `SELECT`/`INSERT`/`UPDATE`/`DELETE` policies checking both `USING` and `WITH CHECK` (`auth.uid() = user_id`). Flag `USING (true)` on private tables.
+- **Firebase:** Flag `allow read, write: if true;`, separate `allow read: if true;` / `allow write: if true;`, or expired test-mode dates. Enforce `request.auth != null && request.auth.uid == resource.data.userId`.
 
-### 5. Sessions, Cookies & Passwords
-- Session/JWT cookies must set `HttpOnly`, `Secure` (in production) and `SameSite=Lax` (or `Strict`).
-- Never store long-lived auth tokens in `localStorage` if avoidable.
-- Passwords must be hashed with `argon2`, `scrypt` or `bcrypt` (never MD5, SHA-1, plain SHA-256 or plaintext).
-- Never accept JWT `alg: "none"` or hardcoded fallback secrets (`process.env.JWT_SECRET || "secret"`).
+### 5. JWT & Session Cookie Hardening
+- Never allow `alg: "none"`, `verify_signature: False`, or hardcoded fallback secrets (`process.env.JWT_SECRET || "secret"` or `os.getenv("JWT_SECRET", "dev")`).
+- Set `HttpOnly`, `Secure` (production), and `SameSite=Lax` (or `Strict`) on session cookies.
+
+## Mapped Scanner Rules
+- `GTV-004` (`CRITICAL`): Open Firebase test-mode rule or permissive Supabase `USING (true)` policy
+- `GTV-005` (`CRITICAL`): Hardcoded fallback JWT or app secret (`||`, `??`, `os.getenv` default)
+- `GTV-014` (`CRITICAL`): Insecure JWT verification (`alg: "none"` or signature verification disabled)
+
+## Verification Checklist
+- [ ] Every private route and Server Action verifies session + object ownership (`userId`/`orgId`)
+- [ ] All write endpoints allowlist mutable fields via schema validation
+- [ ] All Supabase tables have RLS enabled with strict `USING` + `WITH CHECK`, and Firebase rules reject unauthenticated/cross-user access

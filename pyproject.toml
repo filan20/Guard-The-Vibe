@@ -1,3 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guard-the-vibe"
+version = "2.0.0"
+description = "Modular SKILL.md security suite (30 skills) and zero-dependency static pre-scanner (43 rules) for vibe-coded applications"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Filan Firmansyah" }]
+keywords = ["security", "appsec", "vibe-coding", "ai-agents", "static-analysis", "skill-md"]
+
+[project.scripts]
+gtv-scan = "quick_scan:main"
+
+[tool.setuptools]
+py-modules = ["quick_scan"]
+package-dir = { "" = "skills/vibe-security-audit/scripts" }
+
 [tool.ruff]
 line-length = 110
 

@@ -1,0 +1,2 @@
+[functions.admin-sync]
+verify_jwt = false

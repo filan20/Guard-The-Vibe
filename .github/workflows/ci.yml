@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -21,10 +24,15 @@ jobs:
         run: pip install pytest ruff
 
       - name: Lint scanner and tests
-        run: ruff check scripts tests
+        run: ruff check scripts skills/vibe-security-audit/scripts tests
 
-      - name: Run skill and scanner tests
+      - name: Run full contract, rule and CLI test suite
         run: pytest -v
+
+      - name: Verify zero false positives on clean sample and self-scan
+        run: |
+          python scripts/quick_scan.py examples/clean-vibe-app --fail-on low
+          python scripts/quick_scan.py . --exclude examples --exclude tests --fail-on low
 
       - name: Run demo scan on vulnerable sample
         run: python scripts/quick_scan.py examples/vulnerable-vibe-app
